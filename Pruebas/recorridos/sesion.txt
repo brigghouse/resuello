@@ -1,0 +1,17 @@
+abre -limpio -segundos 34
+toca inicio.empezar
+espera sesion.fase
+pausa 12
+captura sesion
+registro VIBRA tomar
+registro VIBRA sorbo
+registro VIBRA soltar
+espera sesion.fin
+captura fin
+toca sesion.listo
+abre -limpio
+toca inicio.empezar
+fondo 5
+quiza sesion.terminar
+espera inicio.dias
+captura tras salir a mitad

@@ -1,5 +1,6 @@
 import CoreHaptics
 import Nucleo
+import OSLog
 
 /// Marca cada fase con la vibración, para poder cerrar los ojos: crece al coger aire, un toque en el
 /// sorbo y casi nada al soltar.
@@ -16,6 +17,10 @@ final class Vibracion {
     func apagar() { motor?.stop(); motor = nil }
 
     func marcar(_ f: Fase, _ dura: Double) {
+        #if DEBUG
+        // El simulador no vibra: queda escrito para que las pruebas comprueben el ritmo.
+        Logger(subsystem: "resuello", category: "vibra").notice("VIBRA \(String(describing: f), privacy: .public) \(dura, privacy: .public)")
+        #endif
         guard let motor else { return }
         func toque(_ t: Double, _ i: Float) -> CHHapticEvent {
             CHHapticEvent(eventType: .hapticTransient, parameters: [.init(parameterID: .hapticIntensity, value: i), .init(parameterID: .hapticSharpness, value: 0.3)], relativeTime: t)

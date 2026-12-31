@@ -1,0 +1,146 @@
+# Usa la app en iPhone simulados, sin Mac ni móvil propios. Copia maestra: iphone-lab/nube.
+# Explora sola la app, repite los recorridos escritos y deja un informe con todas las pantallas.
+name: robot
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: "rama o commit", default: "main" }
+      perfiles: { description: "modelo|idioma|aspecto|letra, separados por comas", default: "iPhone 13|es-ES|light|large" }
+      explorar: { description: "minutos de exploración (0: no)", default: "8" }
+      args: { description: "argumentos de arranque de la app", default: "" }
+      mac: { description: "macos-15 (iOS 26 y 18, casi sin cola), macos-26 (con cola) o macos-26-intel (lento)", default: "macos-15" }
+      ios: { description: "versión de iOS, por ejemplo 18 (vacío: la más nueva)", default: "" }
+
+run-name: "robot · ${{ inputs.perfiles }}"
+permissions: { contents: read, actions: read }
+
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    outputs:
+      perfiles: ${{ steps.p.outputs.perfiles }}
+      hay: ${{ steps.e.outputs.hay }}
+    steps:
+      - id: p
+        env: { PERFILES: "${{ inputs.perfiles }}", REF: "${{ inputs.ref }}", MIN: "${{ inputs.explorar }}" }
+        run: |
+          [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ && "$MIN" =~ ^[0-9]{1,2}$ ]] || { echo "::error::datos no válidos"; exit 1; }
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          sal = []
+          for t in os.environ["PERFILES"].split(","):
+              c = [x.strip() for x in t.split("|")] + ["", "", ""]
+              modelo, idioma, aspecto, letra = c[0], c[1] or "es-ES", c[2] or "light", c[3] or "large"
+              assert re.fullmatch(r"[A-Za-z0-9 ()-]+", modelo) and re.fullmatch(r"[a-z]{2}-[A-Z]{2}", idioma)
+              assert aspecto in ("light", "dark") and re.fullmatch(r"[a-z-]+", letra)
+              nombre = " ".join([modelo, idioma[:2], "oscuro" if aspecto == "dark" else "claro"] + (["letra grande"] if "access" in letra else []))
+              sal.append({"nombre": nombre, "id": re.sub(r"\W+", "-", nombre), "modelo": modelo, "idioma": idioma, "aspecto": aspecto, "letra": letra})
+          print("perfiles=" + json.dumps(sal))
+          PY
+      # En `codigo` va la app que se prueba; en la raíz, el robot de esta rama.
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.ref }}", path: codigo, persist-credentials: false }
+      # Si otro flujo está compilando este mismo código, se espera aquí, en Linux.
+      - id: e
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: python3 .github/actions/app/app.py --raiz codigo esperar
+
+  # Solo si nadie la ha compilado ya. Con varios iPhone, así se compila una vez y no una por cada uno.
+  compilar:
+    needs: preparar
+    if: needs.preparar.outputs.hay != 'true'
+    runs-on: macos-26-intel      # casi siempre hay
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.ref }}", path: codigo, persist-credentials: false }
+      - uses: ./.github/actions/app
+        with: { raiz: codigo, pruebas: "false" }
+
+  iphone:
+    needs: [preparar, compilar]
+    if: ${{ !cancelled() && needs.preparar.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.compilar.result) }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: { perfil: "${{ fromJSON(needs.preparar.outputs.perfiles) }}" }
+    name: ${{ matrix.perfil.nombre }}
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 150
+    env:
+      LENTO: ${{ contains(inputs.mac, 'intel') && '3' || '1' }}
+      MODELO: ${{ matrix.perfil.modelo }}
+      IDIOMA: ${{ matrix.perfil.idioma }}
+      ASPECTO: ${{ matrix.perfil.aspecto }}
+      LETRA: ${{ matrix.perfil.letra }}
+      NOMBRE: ${{ matrix.perfil.nombre }}
+      ARGS: ${{ inputs.args }}
+      MIN: ${{ inputs.explorar }}
+      IOS: ${{ inputs.ios }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.ref }}", path: codigo, persist-credentials: false }
+      - id: app
+        uses: ./.github/actions/app
+        with: { raiz: codigo, pruebas: "false" }
+      - name: Encender el iPhone
+        env: { APP: "${{ steps.app.outputs.app }}" }
+        run: |
+          BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1); sudo xcode-select -s "$X"; echo "$X"; xcrun simctl list runtimes
+          R=$(xcrun simctl list runtimes -j | python3 -c "import json,os,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and x['platform']=='iOS' and x['version'].startswith(os.environ['IOS'])]; print(max(r,key=lambda x:[int(i) for i in x['version'].split('.')])['identifier'])")
+          U=$(xcrun simctl create prueba "$MODELO" "$R") || { xcrun simctl list devicetypes | grep iPhone; exit 1; }
+          P="$HOME/Library/Developer/CoreSimulator/Devices/$U/data/Library/Preferences"; mkdir -p "$P"
+          defaults write "$P/.GlobalPreferences.plist" AppleLanguages -array "$IDIOMA"
+          defaults write "$P/.GlobalPreferences.plist" AppleLocale -string "${IDIOMA/-/_}"
+          xcrun simctl bootstatus "$U" -b >/dev/null
+          xcrun simctl spawn "$U" defaults write -g AppleLanguages -array "$IDIOMA"
+          xcrun simctl spawn "$U" defaults write -g AppleLocale -string "${IDIOMA/-/_}"
+          xcrun simctl ui "$U" appearance "$ASPECTO"; xcrun simctl ui "$U" content_size "$LETRA"
+          xcrun simctl status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100
+          # Con el teclado del Mac conectado, el del iPhone no sale en pantalla.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl install "$U" "$APP"
+          echo "UDID=$U" >> "$GITHUB_ENV"; echo "BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
+          for i in 1 2 3 4; do npm i -g serve-sim@0.1.50 >/dev/null && break; sleep 20; done
+          # La cámara simulada da 1280x720 apaisado: en vertical no se lee nada. Se fija a 1080x1920.
+          C="$(npm root -g)/serve-sim/dist/simcam/serve-sim-camera-helper"; mv "$C" "$C.real"
+          printf '#!/bin/bash\nexec "%s" "$@" --width 1080 --height 1920\n' "$C.real" > "$C"; chmod +x "$C"
+          serve-sim --detach "$U" || { sleep 20; serve-sim --detach "$U"; }
+      - name: Probar
+        run: |
+          python3 Pruebas/robot/probar.py --udid "$UDID" --bundle "$BUNDLE" --salida "salida" --perfil "$NOMBRE" \
+            --idioma "$IDIOMA" --aspecto "$ASPECTO" --letra "$LETRA" --explorar "$MIN" --guiones codigo/Pruebas/recorridos --escenas codigo/Pruebas/escenas --args="$ARGS"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "iphone-${{ matrix.perfil.id }}", path: salida, retention-days: 7, if-no-files-found: ignore }
+
+  informe:
+    needs: iphone
+    if: always() && needs.iphone.result != 'skipped'
+    env: { PERFILES: "${{ inputs.perfiles }}" }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "iphone-*", path: resultados }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          pip install -q pillow; python3 Pruebas/robot/informe.py resultados informe
+          # La prueba anterior de los mismos iPhone, si todavía se guarda.
+          for r in $(gh run list -R "$GITHUB_REPOSITORY" -w robot.yml -L 15 --json databaseId,displayTitle \
+              --jq ".[]|select(.databaseId < $GITHUB_RUN_ID and .displayTitle == \"robot · $PERFILES\").databaseId"); do
+            gh run download "$r" -R "$GITHUB_REPOSITORY" -n informe -D "antes-$r" 2>/dev/null || continue
+            [ -d "antes-$r/capturas" ] && { python3 Pruebas/robot/comparar.py "antes-$r" informe; break; }
+          done
+          cat informe/informe.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: informe, path: informe, retention-days: 30 }

@@ -33,7 +33,7 @@ runs:
           -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
           ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
           CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES \
-          > "$RUNNER_TEMP/compilar.log" 2>&1 || { grep -nE "error:|failed with|Stack dump|While |Please submit" "$RUNNER_TEMP/compilar.log" | head -40 || true; tail -40 "$RUNNER_TEMP/compilar.log"; exit 1; }
+          > "$RUNNER_TEMP/compilar.log" 2>&1 || { grep -nE "error:" "$RUNNER_TEMP/compilar.log" | head -40; tail -20 "$RUNNER_TEMP/compilar.log"; exit 1; }
         # Solo lo que hace falta para probar. En .tgz, porque el artefacto pierde los permisos de ejecución.
         cd "$RUNNER_TEMP/dd/Build/Products"
         tar -czf "$RUNNER_TEMP/app.tgz" *.xctestrun Debug-iphonesimulator/*.app
