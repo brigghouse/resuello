@@ -2,7 +2,9 @@
  "app": "resuello",
  "paquete": "com.brighouse.resuello",
  "repo": "resuello",
- "edad": {},
+ "edad": {
+  "healthOrWellnessTopics": true
+ },
  "copyright": "2026 Ian Alexander Brighouse Quintana",
  "web": "https://brigghouse.github.io/resuello/",
  "paises": [
