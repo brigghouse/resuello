@@ -21,6 +21,7 @@ struct AjustesVista: View {
                 }
                 Section("Privacidad") { Text("Sin cuenta, sin anuncios y sin conexión. Los días que respiras se quedan en este iPhone.") }
                 Section {
+                    if let u = URL(string: "https://brigghouse.github.io/resuello/privacidad.html") { Link("Política de privacidad", destination: u) }
                     if let u = URL(string: "mailto:ian@brighousesec.com?subject=Resuello") { Link("Escribirnos", destination: u) }
                     Button("Borrar mis días", role: .destructive) { preguntar = true }.accessibilityIdentifier("ajustes.borrar")
                 }
