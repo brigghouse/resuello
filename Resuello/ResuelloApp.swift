@@ -18,7 +18,7 @@ struct RaizVista: View {
     var body: some View {
         @Bindable var estado = estado
         InicioVista()
-            .fullScreenCover(isPresented: $estado.respirando) { SesionVista() }
+            .fullScreenCover(isPresented: $estado.respirando) { SesionVista().id(estado.sesion) }
             .alert("No se ha podido guardar", isPresented: $estado.falloAlGuardar) {
                 Button("Vale", role: .cancel) {}
             } message: { Text("Puede que el iPhone esté sin espacio.") }

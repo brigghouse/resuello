@@ -1,0 +1,5 @@
+abre -limpio -atajo 40
+toca inicio.ajustes
+espera ajustes.borrar
+espera sesion.fase
+captura sesion desde ajustes

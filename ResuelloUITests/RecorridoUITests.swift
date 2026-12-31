@@ -15,7 +15,8 @@ final class RecorridoUITests: XCTestCase {
     func testSesionEntera() {
         let app = lanzar("-segundos", "34")
         toca(app, "inicio.empezar")
-        XCTAssertTrue(que(app, "sesion.fase").waitForExistence(timeout: 15)); foto("sesion a")
+        XCTAssertTrue(que(app, "sesion.fase").waitForExistence(timeout: 15)); foto("sesion previa")
+        XCTAssertTrue(app.staticTexts["Coge aire"].waitForExistence(timeout: 15)); foto("sesion a")
         sleep(3); foto("sesion b"); sleep(4); foto("sesion c")
         XCTAssertTrue(que(app, "sesion.fin").waitForExistence(timeout: 60)); sleep(1); foto("sesion fin")
         toca(app, "sesion.listo")
@@ -35,10 +36,26 @@ final class RecorridoUITests: XCTestCase {
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
     }
     func testOscuroYGrande() {
-        let app = lanzar("-ejemplo", "-oscuro", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        let app = lanzar("-ejemplo", "-oscuro", "-segundos", "12", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
         XCTAssertTrue(que(app, "inicio.empezar").waitForExistence(timeout: 30)); foto("grande inicio")
         for _ in 0..<4 where !que(app, "inicio.empezar").isHittable { app.swipeUp() }
-        toca(app, "inicio.empezar"); sleep(4); foto("grande sesion")
+        toca(app, "inicio.empezar"); foto("grande previa"); sleep(6); foto("grande sesion")
+        XCTAssertTrue(que(app, "sesion.fin").waitForExistence(timeout: 60)); sleep(1); foto("grande fin")
+        XCTAssertTrue(que(app, "sesion.listo").isHittable)
+    }
+    /// La acción de Atajos llega con Ajustes abierto, que es donde se deja al ir a crearla.
+    func testAtajoConAjustesAbierto() {
+        let app = lanzar("-atajo", "30")
+        toca(app, "inicio.ajustes")
+        XCTAssertTrue(que(app, "ajustes.borrar").waitForExistence(timeout: 10))
+        XCTAssertTrue(que(app, "sesion.fase").waitForExistence(timeout: 60), "El atajo no empieza la sesión")
+    }
+    /// La acción de Atajos llega con el final de la sesión anterior en pantalla: empieza otra.
+    func testAtajoConElFinalEnPantalla() {
+        let app = lanzar("-segundos", "10", "-atajo", "70")
+        toca(app, "inicio.empezar")
+        XCTAssertTrue(que(app, "sesion.fin").waitForExistence(timeout: 50))
+        XCTAssertTrue(que(app, "sesion.fase").waitForExistence(timeout: 90), "El atajo no empieza otra sesión")
     }
     /// Las capturas de la ficha. Solo las hace el flujo `capturas`.
     func testTienda() throws {

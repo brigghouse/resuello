@@ -12,7 +12,7 @@ toca sesion.listo
 abre -limpio
 toca inicio.empezar
 fondo 5
-quiza sesion.terminar
-quiza sesion.listo
-espera inicio.dias
+espera sesion.fase
+captura al volver
+ve inicio.dias = sesion.terminar, sesion.listo
 captura tras salir a mitad

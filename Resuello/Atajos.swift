@@ -5,7 +5,7 @@ struct Respirar: AppIntent {
     static let description = IntentDescription("Abre Resuello y empieza una sesión.")
     static let supportedModes: IntentModes = .foreground(.immediate)
     @MainActor
-    func perform() async throws -> some IntentResult { Estado.compartido.respirando = true; return .result() }
+    func perform() async throws -> some IntentResult { Estado.compartido.empezar(); return .result() }
 }
 
 struct AtajosDeResuello: AppShortcutsProvider {

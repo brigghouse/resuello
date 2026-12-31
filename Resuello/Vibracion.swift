@@ -14,6 +14,8 @@ final class Vibracion {
         motor?.isAutoShutdownEnabled = true
         try? motor?.start()
     }
+    /// Corta lo que esté sonando sin perder el motor: al volver, `marcar` lo arranca otra vez.
+    func callar() { motor?.stop() }
     func apagar() { motor?.stop(); motor = nil }
 
     func marcar(_ f: Fase, _ dura: Double) {

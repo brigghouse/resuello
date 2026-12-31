@@ -3,22 +3,24 @@ import SwiftUI
 
 struct InicioVista: View {
     @Environment(Estado.self) private var estado
-    @State private var ajustes = false
+    @Environment(\.scenePhase) private var escena
+    @State private var hoy = Date.now
 
     var body: some View {
+        @Bindable var estado = estado
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Suelta el aire despacio").font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
-                        Text("Coge aire, un sorbo más y suéltalo largo. Siéntate o túmbate.").font(.title3).foregroundStyle(Color.suave)
+                        Text("Coge aire, un sorbo más y suéltalo largo. Siéntate o túmbate, y si te mareas, para.").font(.title3).foregroundStyle(Color.suave)
                     }
                     Picker("Minutos", selection: Binding(get: { estado.diario.minutos }, set: { m in estado.cambiar { $0.minutos = m } })) {
-                        ForEach([1, 3, 5], id: \.self) { Text($0 == 1 ? "1 minuto" : "\($0) minutos") }
+                        ForEach(Diario.duraciones, id: \.self) { Text($0 == 1 ? "1 minuto" : "\($0) minutos") }
                     }
                     .pickerStyle(.segmented)
-                    Button("Respirar") { estado.respirando = true }.buttonStyle(BotonLleno()).accessibilityIdentifier("inicio.empezar")
-                    DiasVista(dias: estado.diario.dias(28, hasta: .now))
+                    Button("Respirar") { estado.empezar() }.buttonStyle(BotonLleno()).accessibilityIdentifier("inicio.empezar")
+                    DiasVista(dias: estado.diario.dias(28, hasta: hoy))
                     NavigationLink { PorQueVista() } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
@@ -38,10 +40,14 @@ struct InicioVista: View {
             .background(Color.arena.ignoresSafeArea()).foregroundStyle(Color.tinta)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Ajustes", systemImage: "gearshape") { ajustes = true }.accessibilityIdentifier("inicio.ajustes")
+                    Button("Ajustes", systemImage: "gearshape") { estado.ajustes = true }.accessibilityIdentifier("inicio.ajustes")
                 }
             }
-            .sheet(isPresented: $ajustes) { AjustesVista() }
+            .sheet(isPresented: $estado.ajustes, onDismiss: estado.ajustesCerrados) { AjustesVista() }
+            // Si la app se queda abierta, los días se corren solos a medianoche.
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in hoy = .now }
+            .onChange(of: escena) { _, e in if e == .active { hoy = .now } }
+            .onChange(of: estado.diario) { hoy = .now }
         }
     }
 }
@@ -59,7 +65,7 @@ private struct DiasVista: View {
                 }
             }
             .accessibilityHidden(true)
-            Text("En el estudio lo hicieron a diario durante un mes. Aquí no hay rachas: si un día no puedes, no pasa nada.").font(.footnote).foregroundStyle(Color.suave)
+            Text("En el estudio se pedía a diario durante 28 días y, de media, lo hicieron unos 20. Aquí no hay rachas: si un día no puedes, no pasa nada.").font(.footnote).foregroundStyle(Color.suave)
         }
         .accessibilityElement(children: .combine).accessibilityIdentifier("inicio.dias")
     }
