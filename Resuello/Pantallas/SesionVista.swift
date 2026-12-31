@@ -75,7 +75,7 @@ struct SesionVista: View {
             Button("Listo") { cerrar() }.buttonStyle(BotonLleno()).accessibilityIdentifier("sesion.listo")
         }
         .padding(24).frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .bottom) { Color.mar.frame(height: 160).ignoresSafeArea() }
+        .background { VStack(spacing: 0) { Spacer(); Color.mar.frame(height: 170) }.ignoresSafeArea() }
     }
 
     /// Cambia una vez por fase, también entre una respiración y la siguiente.

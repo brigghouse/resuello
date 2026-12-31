@@ -17,7 +17,7 @@ final class RecorridoUITests: XCTestCase {
         toca(app, "inicio.empezar")
         XCTAssertTrue(que(app, "sesion.fase").waitForExistence(timeout: 15)); foto("sesion a")
         sleep(3); foto("sesion b"); sleep(4); foto("sesion c")
-        XCTAssertTrue(que(app, "sesion.fin").waitForExistence(timeout: 60)); foto("sesion fin")
+        XCTAssertTrue(que(app, "sesion.fin").waitForExistence(timeout: 60)); sleep(1); foto("sesion fin")
         toca(app, "sesion.listo")
         XCTAssertTrue(app.staticTexts["1 día de los últimos 28"].waitForExistence(timeout: 10) || que(app, "inicio.dias").label.contains("1 día de"))
     }
