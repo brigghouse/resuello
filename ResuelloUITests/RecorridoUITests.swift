@@ -43,12 +43,12 @@ final class RecorridoUITests: XCTestCase {
     /// Las capturas de la ficha. Solo las hace el flujo `capturas`.
     func testTienda() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["CAPTURAS_TIENDA"] == "1")
-        let app = lanzar("-ejemplo", "-segundos", "300")
-        XCTAssertTrue(que(app, "inicio.dias").waitForExistence(timeout: 60)); foto("tienda-4-inicio")
-        toca(app, "inicio.porque"); sleep(1); foto("tienda-5-porque"); app.navigationBars.buttons.firstMatch.tap()
-        toca(app, "inicio.empezar")
-        for (texto, nombre) in [("Un sorbo más", "tienda-1-sorbo"), ("Suelta despacio", "tienda-2-soltar"), ("Coge aire", "tienda-3-tomar")] {
-            XCTAssertTrue(app.staticTexts[texto].waitForExistence(timeout: 20)); if texto != "Un sorbo más" { sleep(2) }; foto(nombre)
+        let app = lanzar("-ejemplo")
+        XCTAssertTrue(que(app, "inicio.dias").waitForExistence(timeout: 60)); sleep(2); foto("tienda-4-inicio")
+        toca(app, "inicio.porque"); sleep(4); foto("tienda-5-porque"); app.terminate()
+        for (t, texto, nombre) in [("2.1", "Coge aire", "tienda-1-tomar"), ("4.9", "Un sorbo más", "tienda-2-sorbo"), ("8.7", "Suelta despacio", "tienda-3-soltar")] {
+            let s = lanzar("-ejemplo", "-instante", t); toca(s, "inicio.empezar")
+            XCTAssertTrue(s.staticTexts[texto].waitForExistence(timeout: 30)); sleep(4); foto(nombre); s.terminate()
         }
     }
 }

@@ -15,7 +15,14 @@ struct SesionVista: View {
     @State private var total = 1.0
 
     private var ritmo: Ritmo { estado.diario.ritmo }
-    private func llevo(_ d: Date) -> Double { min(hecho + (desde.map { max(d.timeIntervalSince($0), 0) } ?? 0), total) }
+    private func llevo(_ d: Date) -> Double {
+        #if DEBUG
+        // Para las capturas: la respiración parada en un instante.
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-instante"), i + 1 < a.count, let t = Double(a[i + 1]) { return t }
+        #endif
+        return min(hecho + (desde.map { max(d.timeIntervalSince($0), 0) } ?? 0), total)
+    }
 
     var body: some View {
         ZStack {
