@@ -49,3 +49,42 @@ import Testing
     try a.borrar()
     #expect(a.leer() == Diario())
 }
+
+@Test func elRelojDaTiempoAVaciarYVuelveAlPrincipio() {
+    let t0 = Date(timeIntervalSince1970: 1000), r = Ritmo.normal, previo = Reloj.previo
+    var k = Reloj(r, total: 60)
+    #expect(k.falta(t0) == previo && !k.enMarcha)
+    k.seguir(t0)
+    #expect(k.falta(t0 + 1) == previo - 1 && k.respirado(t0 + 1) == 0)
+    #expect(k.falta(t0 + previo) == nil)
+    #expect(abs(k.respirado(t0 + previo + 5) - 5) < 0.001)
+    // Una llamada a mitad de la segunda respiración: se repite esa, no se sigue a medias.
+    k.parar(t0 + previo + 17)
+    #expect(k.hecho == 12 && !k.enMarcha)
+    #expect(k.respirado(t0 + 9999) == 12, "en segundo plano no cuenta")
+    k.seguir(t0 + 9999)
+    #expect(k.falta(t0 + 9999) == previo)
+    #expect(Instante(k.respirado(t0 + 9999 + previo), r).aire == 0)
+    // Parar durante la cuenta no quita ni pone nada.
+    k.parar(t0 + 10_000)
+    #expect(k.hecho == 12)
+    k.seguir(t0 + 20_000)
+    #expect(k.respirado(t0 + 30_000) == 60)
+    k.parar(t0 + 30_000)
+    #expect(k.hecho == 60)
+}
+
+@Test func leeLoQueSePuedaDeUnDiarioRaro() throws {
+    let c = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let a = Almacen(carpeta: c)
+    try FileManager.default.createDirectory(at: c, withIntermediateDirectories: true)
+    let f = c.appendingPathComponent("diario.json")
+    // Sin «vibrar», con un ritmo que no existe, una duración imposible y una sesión a medias.
+    try Data(#"{"sesiones":[{"fecha":100,"segundos":300},{"fecha":5}],"minutos":0,"ritmo":"turbo"}"#.utf8).write(to: f)
+    let d = a.leer()
+    #expect(d.sesiones.count == 1 && d.minutos == 5 && d.ritmo == .normal && d.vibrar)
+    try Data("roto".utf8).write(to: f)
+    #expect(a.leer() == Diario())
+    #expect(FileManager.default.fileExists(atPath: c.appendingPathComponent("diario-ilegible.json").path))
+    try a.borrar()
+}
