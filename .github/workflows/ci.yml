@@ -1,0 +1,153 @@
+# Compila Resuello para el simulador y pasa las pruebas. Es el único compilador del equipo: no hay Mac.
+# Solo pide un Mac si cambió algo que se compila y ese código no ha pasado ya las pruebas. Si solo cambia
+# el contenido, basta Linux: el paquete Nucleo lo lee con el modelo real. La app compilada queda guardada
+# para `capturas` y `robot`, que no la vuelven a compilar.
+# No firma ni sube nada a Apple.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    # La carpeta del diseñador no lleva código: no gasta un Mac.
+    paths-ignore:
+      - "Diseno/**"
+      - "docs/**"
+      - "**/*.md"
+      - ".github/workflows/capturas.yml"
+  workflow_dispatch:
+    inputs:
+      mac: { description: "macos-15, macos-26, macos-26-intel o ninguno (solo Linux)", default: "macos-15" }
+      forzar: { description: "repetir en el Mac aunque este código ya pasara las pruebas", type: boolean, default: false }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # La lógica se valida en Linux: hay 20 runners sin cola y tarda 2 o 3 minutos. El Mac queda
+  # para compilar la app y pasar las pruebas de interfaz.
+  nucleo-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Pruebas del motor
+        run: swift test --package-path Paquetes/Nucleo
+
+      - name: La app publicada no lee argumentos de prueba ni usa la red
+        run: |
+          python3 .github/comprobar_argumentos.py Resuello
+          ! grep -rnE "URLSession|NWConnection|WKWebView|CFSocket" --include=*.swift Resuello Paquetes/Nucleo/Sources
+
+  decidir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.d.outputs.mac }}
+      huella: ${{ steps.d.outputs.huella }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: d
+        env: { GH_TOKEN: "${{ github.token }}", MAC: "${{ inputs.mac }}", FORZAR: "${{ inputs.forzar || false }}" }
+        run: python3 .github/actions/app/app.py decidir --mac "$MAC" --forzar "$FORZAR"
+
+  pruebas:
+    # Espera a Linux (alrededor de 1 minuto): un fallo de lógica o de contenido no gasta un Mac.
+    needs: [nucleo-linux, decidir]
+    if: needs.decidir.outputs.mac == 'true'
+    # Aquí y no en todo el flujo: un cambio de contenido no corta las pruebas de código en marcha.
+    concurrency:
+      group: ci-mac-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ${{ inputs.mac || 'macos-15' }}
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Usar el Xcode más nuevo
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
+
+      # Se enciende mientras se compila: tarda unos 2 minutos.
+      - name: Crear el iPhone simulado
+        run: |
+          UDID=$(xcrun simctl create ci "iPhone 13") || {
+            echo "::error::no existe el modelo iPhone 13. Disponibles:"
+            xcrun simctl list devicetypes | grep iPhone
+            exit 1
+          }
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+
+      - name: Compilar, o traer la app si ya está compilada
+        id: app
+        uses: ./.github/actions/app
+
+      - name: Probar en el simulador
+        env: { XCTESTRUN: "${{ steps.app.outputs.xctestrun }}" }
+        run: |
+          xcrun simctl bootstatus "$UDID" -b >/dev/null
+          set +e
+          probar() {
+          xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -resultBundlePath "$RUNNER_TEMP/Resuello.xcresult" \
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | grep --line-buffered -E "^(Test |\s*Executed|.*error:|\*\* )"
+          return "${PIPESTATUS[0]}"
+          }
+          probar; R=$?
+          # El simulador a veces no llega a arrancar las pruebas de interfaz. No es un fallo de la app: se repite una vez.
+          if [ $R -ne 0 ] && grep -q "failed to initialize for UI testing" "$RUNNER_TEMP/xcodebuild.log"; then
+            echo "::warning::el simulador no arrancó a tiempo; se repite"
+            mv "$RUNNER_TEMP/Resuello.xcresult" "$RUNNER_TEMP/primer-intento.xcresult"
+            sleep 30; probar; R=$?
+          fi
+          exit $R
+
+      # Con esto, otro commit con el mismo código no vuelve a pedir un Mac.
+      - name: Apuntar que este código pasa las pruebas
+        run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/probada.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probada-${{ needs.decidir.outputs.huella }}
+          path: ${{ runner.temp }}/probada.txt
+          retention-days: 90
+          overwrite: true
+
+      - name: Mostrar el final del registro si falla
+        if: failure()
+        run: |
+          [ -f "$RUNNER_TEMP/xcodebuild.log" ] && grep -nE "error:|failed|FAILED" "$RUNNER_TEMP/xcodebuild.log" | head -80 || true
+          [ -f "$RUNNER_TEMP/xcodebuild.log" ] && tail -60 "$RUNNER_TEMP/xcodebuild.log" || true
+
+      # Capturas de cada pantalla (RecorridoUITests), con nombre: se miran sin simulador ni Mac.
+      - name: Extraer las capturas de las pruebas de interfaz
+        if: always()
+        run: |
+          [ -d "$RUNNER_TEMP/Resuello.xcresult" ] || exit 0
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Resuello.xcresult" \
+            --output-path "$RUNNER_TEMP/capturas" || true
+
+      - name: Guardar las capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: ${{ runner.temp }}/capturas
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Guardar el resultado de las pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-pruebas
+          path: ${{ runner.temp }}/Resuello.xcresult
+          retention-days: 3
+          if-no-files-found: ignore
