@@ -91,7 +91,7 @@ def _haz(s, orden, todo, a, b, idioma, escenas):
     elif orden == "toca" and todo.startswith("@"):
         x, y = (float(v) for v in todo[1:].split(",")); s.nodos(); s.toca((x, y)); s.quieto(5); s.punto = [x, y]
     elif orden == "toca":
-        n = encuentra(todo); punto = n.centro
+        n = encuentra(todo); punto = n.dedo
         if n.tipo == "StaticText" and de_ios(s.nodos()): punto = (n.centro[0], n.y + min(45, n.h / 2))   # en Archivos el marco incluye la miniatura, arriba
         s.punto = [round(punto[0], 1), round(punto[1], 1)]
         antes = s.huella(); s.toca(punto); s.quieto(5)

@@ -31,6 +31,12 @@ class Nodo:
     def centro(self): return self.x + self.w / 2, self.y + self.h / 2
 
     @property
+    def dedo(self):
+        """Dónde lo tocaría una persona. En una fila con interruptor, tocar el texto no hace nada: hay que ir a la derecha."""
+        if self.tipo in ("CheckBox", "Switch") and self.w > 120: return self.x + self.w - 48, self.y + self.h / 2
+        return self.centro
+
+    @property
     def nombre(self): return self.id or self.label
 
     def __repr__(self): return f"{self.tipo}:{self.nombre[:50]}"
@@ -120,7 +126,7 @@ class Sim:
         return time.monotonic() - t
 
     def toca(self, n):
-        x, y = n.centro if isinstance(n, Nodo) else n
+        x, y = n.dedo if isinstance(n, Nodo) else n
         r = self.serve("tap", f"{x / self.ancho:.4f}", f"{y / self.alto:.4f}")
         if r.returncode: raise RuntimeError(f"no pude tocar: {(r.stderr or r.stdout)[:200]}")
 

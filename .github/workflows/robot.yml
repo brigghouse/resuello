@@ -9,6 +9,7 @@ on:
       perfiles: { description: "modelo|idioma|aspecto|letra, separados por comas", default: "iPhone 13|es-ES|light|large" }
       explorar: { description: "minutos de exploración (0: no)", default: "8" }
       args: { description: "argumentos de arranque de la app", default: "" }
+      solo: { description: "solo los recorridos que empiecen así (vacío: todos)", default: "" }
       mac: { description: "macos-15 (iOS 26 y 18, casi sin cola), macos-26 (con cola) o macos-26-intel (lento)", default: "macos-15" }
       ios: { description: "versión de iOS, por ejemplo 18 (vacío: la más nueva)", default: "" }
 
@@ -82,6 +83,7 @@ jobs:
       ARGS: ${{ inputs.args }}
       MIN: ${{ inputs.explorar }}
       IOS: ${{ inputs.ios }}
+      SOLO: ${{ inputs.solo }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -118,7 +120,7 @@ jobs:
       - name: Probar
         run: |
           python3 Pruebas/robot/probar.py --udid "$UDID" --bundle "$BUNDLE" --salida "salida" --perfil "$NOMBRE" \
-            --idioma "$IDIOMA" --aspecto "$ASPECTO" --letra "$LETRA" --explorar "$MIN" --guiones codigo/Pruebas/recorridos --escenas codigo/Pruebas/escenas --args="$ARGS"
+            --idioma "$IDIOMA" --aspecto "$ASPECTO" --letra "$LETRA" --explorar "$MIN" --guiones codigo/Pruebas/recorridos --escenas codigo/Pruebas/escenas --args="$ARGS" --solo="$SOLO"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "iphone-${{ matrix.perfil.id }}", path: salida, retention-days: 7, if-no-files-found: ignore }

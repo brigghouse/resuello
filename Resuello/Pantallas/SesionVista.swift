@@ -61,7 +61,7 @@ struct SesionVista: View {
                     Text(ayuda(i.fase)).font(.title3)
                     Spacer()
                     Text(resto(total - t)).font(.headline).monospacedDigit().accessibilityLabel("Quedan \(Int(total - t)) segundos")
-                    Button("Terminar") { acabar(t) }.font(.headline).frame(minWidth: 140, minHeight: 48).accessibilityIdentifier("sesion.terminar")
+                    Button { acabar(t) } label: { Text("Terminar").font(.headline).frame(minWidth: 140, minHeight: 48).contentShape(.rect) }.accessibilityIdentifier("sesion.terminar")
                 }
                 .padding(24)
             }
